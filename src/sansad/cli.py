@@ -13,7 +13,7 @@ from rich.table import Table
 from sansad.ember import EmberClient
 from sansad.pipeline import run_streaming_pipeline, upload_output_to_hf
 from sansad.portals import PRIORITY_ELIBRARY_COLLECTIONS, iter_elibrary_collection, iter_rajya_sabha_debates
-from sansad.store import ManifestStore
+from sansad.store import ManifestStore, render_progress_markdown
 
 load_dotenv()
 app = typer.Typer(help="Sansad archival digitization CLI (Meta Muse Ember 1.1).")
@@ -176,3 +176,31 @@ def upload(
     finally:
         store.close()
     console.print(f"[green]Uploaded to Hugging Face:[/green] {url}")
+
+
+@app.command()
+def progress(
+    push_hf: str | None = typer.Option(None, help="Also upload PROGRESS.md to this Hugging Face dataset repo."),
+    out: Path = DATA_DIR / "PROGRESS.md",
+    db: Path = DEFAULT_DB,
+) -> None:
+    """Generate a clean human-readable PROGRESS.md and optionally push it to Hugging Face for remote tracking."""
+    import os
+    from huggingface_hub import HfApi
+
+    md = render_progress_markdown(db)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(md, encoding="utf-8")
+    console.print(md)
+    if push_hf:
+        token = os.environ.get("HF_TOKEN", "")
+        if not token:
+            raise typer.BadParameter("HF_TOKEN is not set in .env.")
+        commit = HfApi(token=token).upload_file(
+            path_or_fileobj=str(out),
+            path_in_repo="PROGRESS.md",
+            repo_id=push_hf,
+            repo_type="dataset",
+            commit_message="Update PROGRESS.md",
+        )
+        console.print(f"[green]Published live progress to HF:[/green] {commit.commit_url}")

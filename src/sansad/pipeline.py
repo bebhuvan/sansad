@@ -20,7 +20,7 @@ from pypdf import PdfReader
 from rich.console import Console
 
 from sansad.ember import DEFAULT_BASE_URL, DEFAULT_MODEL, TRANSCRIPTION_PROMPT
-from sansad.store import ManifestStore, ensure_free_space_gb
+from sansad.store import ManifestStore, ensure_free_space_gb, render_progress_markdown
 
 console = Console()
 
@@ -326,6 +326,20 @@ async def run_streaming_pipeline(
                     store.conn.commit()
                 stats["uploads"] += 1
                 console.print(f"[green]HF batch uploaded ({moved} docs):[/green] {url}")
+                try:
+                    md = render_progress_markdown(db_path)
+                    prog_path = db_path.parent / "PROGRESS.md"
+                    prog_path.write_text(md, encoding="utf-8")
+                    await asyncio.to_thread(
+                        HfApi(token=os.environ.get("HF_TOKEN", "")).upload_file,
+                        path_or_fileobj=str(prog_path),
+                        path_in_repo="PROGRESS.md",
+                        repo_id=hf_repo,
+                        repo_type="dataset",
+                        commit_message=f"Update PROGRESS.md ({stats['extracted']} extracted)",
+                    )
+                except Exception:
+                    pass
                 if prune_after_upload:
                     import shutil
                     shutil.rmtree(stage_dir, ignore_errors=True)

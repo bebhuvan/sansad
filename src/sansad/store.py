@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sansad.portals import DocumentRecord
@@ -94,3 +95,111 @@ def ensure_free_space_gb(path: str | Path, min_free_gb: float = 10.0) -> float:
             f"Disk safety guardrail triggered: only {free_gb:.2f} GB free at {path} (minimum required: {min_free_gb:.1f} GB)."
         )
     return free_gb
+
+
+def render_progress_markdown(db_path: str | Path) -> str:
+    """Generate a clean human-readable PROGRESS.md report from manifest.db (safe read-only WAL query)."""
+    db = Path(db_path)
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=10.0)
+    try:
+        ist = timezone(timedelta(hours=5, minutes=30))
+        now_ist = datetime.now(ist).strftime("%Y-%m-%d %H:%M IST")
+        free_gb = shutil.disk_usage(db.parent).free / (1024**3)
+
+        totals = conn.execute(
+            """
+            SELECT status, COUNT(*), COALESCE(SUM(page_count), 0)
+            FROM documents
+            GROUP BY status
+            """
+        ).fetchall()
+        status_map = {st: (cnt, pages) for st, cnt, pages in totals}
+
+        uploaded_docs, uploaded_pages = status_map.get("uploaded", (0, 0))
+        extracted_docs, extracted_pages = status_map.get("extracted", (0, 0))
+        done_docs = uploaded_docs + extracted_docs
+        done_pages = uploaded_pages + extracted_pages
+        total_docs = sum(cnt for cnt, _ in status_map.values())
+        pct = (done_docs / total_docs * 100.0) if total_docs else 0.0
+
+        # Per-collection breakdown
+        col_rows = conn.execute(
+            """
+            SELECT
+                collection,
+                COUNT(*) AS total,
+                SUM(CASE WHEN status IN ('uploaded', 'extracted') THEN 1 ELSE 0 END) AS done,
+                SUM(CASE WHEN status = 'uploaded' THEN 1 ELSE 0 END) AS uploaded,
+                SUM(CASE WHEN status = 'broken_url' THEN 1 ELSE 0 END) AS broken,
+                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+                COALESCE(SUM(CASE WHEN status IN ('uploaded', 'extracted') THEN page_count ELSE 0 END), 0) AS pages
+            FROM documents
+            GROUP BY collection
+            ORDER BY collection
+            """
+        ).fetchall()
+
+        # Recent 15 completed docs
+        recent = conn.execute(
+            """
+            SELECT updated_at, doc_id, date, page_count, status
+            FROM documents
+            WHERE status IN ('uploaded', 'extracted')
+            ORDER BY updated_at DESC
+            LIMIT 15
+            """
+        ).fetchall()
+
+        # Recent 10 errors (if any)
+        errors = conn.execute(
+            """
+            SELECT updated_at, doc_id, status, error
+            FROM documents
+            WHERE status IN ('failed', 'broken_url')
+            ORDER BY updated_at DESC
+            LIMIT 10
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+
+    lines = [
+        "# Sansad Archival Digitization — Live Progress",
+        "",
+        f"- **Last Updated:** {now_ist}",
+        f"- **Completed Documents:** **{done_docs:,} / {total_docs:,}** ({pct:.2f}%) — `{uploaded_docs:,}` uploaded to HF, `{extracted_docs:,}` staged locally",
+        f"- **Total Pages Digitized:** **{done_pages:,}**",
+        f"- **Local Free Disk Space:** **{free_gb:.1f} GB**",
+        "",
+        "## Collection Breakdown",
+        "",
+        "| Collection | Done / Total | Uploaded | Pages | Broken URL | Failed |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for col, tot, done, upl, brk, fld, pgs in col_rows:
+        lines.append(f"| `{col}` | {done:,} / {tot:,} | {upl:,} | {pgs:,} | {brk:,} | {fld:,} |")
+
+    lines += [
+        "",
+        "## Latest Completed Documents",
+        "",
+        "| Updated (UTC) | Document ID | Sitting Date | Pages | Status |",
+        "|---|---|---|---:|---|",
+    ]
+    for ts, did, dt, pgs, st in recent:
+        lines.append(f"| {ts} | `{did}` | {dt or '-'} | {pgs or 0} | {st} |")
+
+    if errors:
+        lines += [
+            "",
+            "## Recent Errors / Broken Source URLs",
+            "",
+            "| Updated (UTC) | Document ID | Status | Error |",
+            "|---|---|---|---|",
+        ]
+        for ts, did, st, err in errors:
+            clean_err = (err or "").replace("\n", " ").replace("|", "/")[:120]
+            lines.append(f"| {ts} | `{did}` | {st} | {clean_err} |")
+
+    return "\n".join(lines) + "\n"
+
