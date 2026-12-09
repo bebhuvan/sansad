@@ -26,7 +26,7 @@ Rules:
 - Do NOT summarize, paraphrase, omit, or silently "modernize" historical text.
 - Preserve two-column reading order cleanly (left column top-to-bottom, then right column top-to-bottom).
 - Format speaker turns clearly (e.g., **Mr. Speaker:** or **Shri Jawaharlal Nehru:**).
-- Preserve tables as Markdown tables and footnotes at the bottom of the page.
+- Preserve tables as clean, valid GitHub-Flavored Markdown tables (always include a `| --- |` header separator). For tables with multi-level or spanned headers, ALWAYS flatten them into separate proper columns (e.g., `| State | Metric (Period 1) | Metric (Period 2) |`) — NEVER merge multiple columns into one cell with `\|`. Preserve footnotes at the bottom of the page.
 - Do NOT pad lines with repeated spaces for visual alignment (e.g., in tables of contents, use a clean Markdown list or table).
 - For Hindi / Devanagari text, output clean, properly encoded Unicode Devanagari (fixing any visual scan noise, never transliterating to Latin).
 - If a word is genuinely illegible in the scan, mark it `[illegible]`.

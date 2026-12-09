@@ -10,20 +10,33 @@ import httpx
 ELIBRARY_API = "https://elibrary.sansad.in/server/api"
 RS_DATEWISE_API = "https://sansad.in/api_rs/debate/date-wise-debate"
 
-# High-value English & historical debate collections on elibrary.sansad.in
+# High-value English, Hindi & historical collections on elibrary.sansad.in
 PRIORITY_ELIBRARY_COLLECTIONS: dict[str, str] = {
+    # Group 1: Founding & Pre-Independence (1854-1952)
     "indian_legislative_council_1854_1920": "765ef265-e166-40b6-b96d-80bc4a5c5250",
     "legislative_assembly_1921_1947": "8a84a754-b580-4c2e-a048-25c29bd13699",
     "council_of_states_1921_1946": "03f8bb6e-d5fc-4375-bb09-868f07f57cd6",
     "constituent_assembly_draft_1946_1950": "586ed2c7-8d3b-4a75-a371-c342117c731d",
     "constituent_assembly_legislative_1947_1949": "2ed20617-04a0-4634-80c4-3cfc351fb155",
     "provisional_parliament_1950_1952": "5682601f-dead-479f-8711-6ee52738ab13",
+    # Core Lok Sabha Full-Day Debates
     "lok_sabha_debates_text": "b2770639-c57b-4ba3-a9f1-57761c60d195",
     "lok_sabha_debates_english": "bba0ba48-e063-4938-94bb-f98e5a14b939",
     "lok_sabha_debates_hindi": "2f438c44-92ca-4078-bea8-dd88c228c074",
-    "pm_speeches": "43f064d1-183b-4a50-8c06-07cb9eeeb053",
+    # Group 2: High-Impact, Low-Volume Historical Gems
     "budget_speeches": "5463142f-9ff5-49b2-8c73-6c55e38f750a",
+    "joint_select_committee_reports": "50a63200-7e39-404a-b89e-8f561ed4caad",
+    "pm_speeches": "43f064d1-183b-4a50-8c06-07cb9eeeb053",
     "presidential_addresses": "1e2face2-6bd3-4a8b-bec6-355d015759cd",
+    "books": "c5ba6e19-880d-4fae-accc-7c8851ede5d6",
+    "books_eparlib": "74e06af1-00b0-41b8-be4d-4f9a8eeaa68b",
+    "jpi_english": "c71cc595-352d-416f-9700-c926d329b408",
+    "jpi_hindi": "a3332ba9-a2d7-4830-97ca-428bb656287e",
+    "resume_of_work": "0357d08e-07c2-4ff0-b4be-799ac6b58610",
+    # Group 3: Deep Policy & Legislative Scrutiny
+    "parliamentary_committee_reports": "571cd23f-4973-410f-a639-dabb4cbd805b",
+    "bills": "865c088e-f3e9-49ae-8c80-755e5f487a47",
+    "reports": "5923c438-7e2a-4351-9ca9-2d188621ff08",
 }
 
 
