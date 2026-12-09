@@ -204,3 +204,38 @@ def progress(
             commit_message="Update PROGRESS.md",
         )
         console.print(f"[green]Published live progress to HF:[/green] {commit.commit_url}")
+
+
+@app.command()
+def watch(
+    interval: int = typer.Option(60, help="Refresh local PROGRESS.md every N seconds."),
+    push_hf: str | None = typer.Option(None, help="Optionally push PROGRESS.md to HF dataset repo."),
+    push_hf_every: int = typer.Option(15, help="Push to HF every N local refreshes (e.g. 15 => every 15 min)."),
+    out: Path = DATA_DIR / "PROGRESS.md",
+    db: Path = DEFAULT_DB,
+) -> None:
+    """Continuously refresh local data/PROGRESS.md (and periodically sync it to Hugging Face)."""
+    import os
+    import time
+    from huggingface_hub import HfApi
+
+    tick = 0
+    while True:
+        try:
+            md = render_progress_markdown(db)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(md, encoding="utf-8")
+            tick += 1
+            if push_hf and (tick == 1 or tick % max(push_hf_every, 1) == 0):
+                token = os.environ.get("HF_TOKEN", "")
+                if token:
+                    HfApi(token=token).upload_file(
+                        path_or_fileobj=str(out),
+                        path_in_repo="PROGRESS.md",
+                        repo_id=push_hf,
+                        repo_type="dataset",
+                        commit_message="Update PROGRESS.md",
+                    )
+        except Exception as exc:
+            console.print(f"[yellow]watch tick error:[/yellow] {exc}")
+        time.sleep(interval)

@@ -139,6 +139,22 @@ def render_progress_markdown(db_path: str | Path) -> str:
             """
         ).fetchall()
 
+        # Recent throughput (last 10 minutes of chunks)
+        recent_perf = conn.execute(
+            """
+            SELECT
+                COUNT(*),
+                COALESCE(SUM(end_page - start_page + 1), 0),
+                COALESCE(SUM(input_tokens), 0),
+                COALESCE(SUM(output_tokens), 0)
+            FROM chunks
+            WHERE status = 'done' AND updated_at >= datetime('now', '-10 minutes')
+            """
+        ).fetchone()
+        all_tokens = conn.execute(
+            "SELECT COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0) FROM chunks WHERE status='done'"
+        ).fetchone()
+
         # Recent 15 completed docs
         recent = conn.execute(
             """
@@ -163,12 +179,24 @@ def render_progress_markdown(db_path: str | Path) -> str:
     finally:
         conn.close()
 
+    recent_chunks, recent_pages, _, _ = recent_perf
+    total_in_tok, total_out_tok = all_tokens
+    ppm = recent_pages / 10.0 if recent_pages else 0.0
+    pph = ppm * 60.0
+
+    # Rough ETA for remaining discovered docs based on average pages/doc so far
+    avg_pages = (done_pages / done_docs) if done_docs else 80.0
+    rem_docs = status_map.get("discovered", (0, 0))[0]
+    eta_str = f"~{(rem_docs * avg_pages) / pph:.1f} hrs (all cataloged)" if pph > 1 else "calculating..."
+
     lines = [
         "# Sansad Archival Digitization — Live Progress",
         "",
         f"- **Last Updated:** {now_ist}",
         f"- **Completed Documents:** **{done_docs:,} / {total_docs:,}** ({pct:.2f}%) — `{uploaded_docs:,}` uploaded to HF, `{extracted_docs:,}` staged locally",
-        f"- **Total Pages Digitized:** **{done_pages:,}**",
+        f"- **Total Pages Digitized:** **{done_pages:,}** (avg {avg_pages:.1f} pages/doc)",
+        f"- **Rolling Speed (last 10 min):** **{ppm:.0f} pages/min** (~{pph:,.0f} pages/hr) · **Est. Remaining:** {eta_str}",
+        f"- **Tokens Processed:** {total_in_tok/1e6:.2f}M input / {total_out_tok/1e6:.2f}M output",
         f"- **Local Free Disk Space:** **{free_gb:.1f} GB**",
         "",
         "## Collection Breakdown",
